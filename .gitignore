@@ -1,0 +1,22 @@
+# Ignore virtual environment
+venv/
+env/
+.venv/
+
+# Ignore Python cache
+__pycache__/
+*.pyc
+
+# Ignore environment variables
+.env
+
+# Ignore vector store & user uploaded PDFs
+vector_db/
+uploads/
+pdf/
+*.faiss
+*.pkl
+
+# VS Code and other system files
+.vscode/
+.DS_Store

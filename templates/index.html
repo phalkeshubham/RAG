@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>RAG PDF Manager</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>RAG — Upload PDFs</h1>
+
+        <div class="card">
+            <h2>Upload PDFs</h2>
+            <input type="file" id="pdf_file" accept="application/pdf" multiple>
+            <button id="uploadBtn">Upload & Process</button>
+            <div id="uploadStatus" class="status"></div>
+        </div>
+
+        <div class="card">
+            <h2>Uploaded PDFs</h2>
+            <div id="pdfList">Loading files...</div>
+        </div>
+
+        <div class="card">
+            <a class="link-btn" href="/pages/chat">Go to Chat →</a>
+        </div>
+    </div>
+
+<script>
+async function fetchPdfList() {
+    const listEl = document.getElementById("pdfList");
+    listEl.innerHTML = "Loading...";
+    try {
+        const res = await fetch("/pdf-list");
+        const data = await res.json();
+        const files = data.files || [];
+        if (files.length === 0) {
+            listEl.innerHTML = "<em>No PDFs uploaded</em>";
+            return;
+        }
+        const ul = document.createElement("ul");
+        files.forEach(f => {
+            const li = document.createElement("li");
+            li.innerHTML = `<span class="filename">${f}</span> 
+                <button class="delete-btn" data-filename="${f}">Delete</button>`;
+            ul.appendChild(li);
+        });
+        listEl.innerHTML = "";
+        listEl.appendChild(ul);
+        // attach delete handlers
+        document.querySelectorAll(".delete-btn").forEach(btn => {
+            btn.onclick = async () => {
+                const filename = btn.dataset.filename;
+                if (!confirm("Delete " + filename + " ?")) return;
+                btn.disabled = true;
+                btn.textContent = "Deleting...";
+                const resp = await fetch("/delete", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({filename})
+                });
+                const j = await resp.json();
+                alert(j.message || j.error);
+                fetchPdfList();
+            };
+        });
+    } catch (err) {
+        listEl.innerHTML = "<em>Error loading list</em>";
+        console.error(err);
+    }
+}
+
+document.getElementById("uploadBtn").addEventListener("click", async () => {
+    const input = document.getElementById("pdf_file");
+    const files = input.files;
+    const status = document.getElementById("uploadStatus");
+    if (!files.length) {
+        alert("Please choose at least one PDF");
+        return;
+    }
+
+    const fd = new FormData();
+    for (let f of files) fd.append("pdf_files", f);
+
+    status.innerHTML = `<span class="spinner"></span> Uploading and processing...`;
+    try {
+        const res = await fetch("/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        status.textContent = data.message || "Done";
+        // refresh list
+        await fetchPdfList();
+    } catch (err) {
+        console.error(err);
+        status.textContent = "Error uploading files";
+    }
+});
+
+window.addEventListener("load", fetchPdfList);
+</script>
+</body>
+</html>
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- <!DOCTYPE html>
+<html>
+<head>
+    <title>RAG PDF Loader</title>
+</head>
+<body>
+    <h2>📂 Upload PDF & Load Data</h2>
+
+    <input type="file" id="pdf_file" accept="application/pdf" multiple>
+    <button onclick="uploadPDFs()">Upload & Load PDFs</button>
+
+    <p id="status"></p>
+
+    <br>
+    <a href="/pages/chat">Go to Chat</a>
+
+<script>
+function uploadPDFs() {
+    const files = document.getElementById("pdf_file").files;
+    if (!files.length) {
+        alert("Please select at least one PDF!");
+        return;
+    }
+
+    const formData = new FormData();
+    for (let file of files) {
+        formData.append("pdf_files", file);
+    }
+
+    document.getElementById("status").innerText = "Uploading and processing... Please wait ✅";
+
+    fetch("/upload", {
+        method: "POST",
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        document.getElementById("status").innerText = data.message;
+    })
+    .catch(err => console.error(err));
+}
+</script>
+
+</body>
+</html> -->

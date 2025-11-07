@@ -1,0 +1,15 @@
+langchain  
+pandas
+faiss-cpu
+sentence-transformers
+langchain-huggingface
+groq
+python-dotenv
+PyMuPDF
+langchain-community
+langchain-text-splitters
+langchain_groq
+langchain-core
+fastapi
+uvicorn
+flask

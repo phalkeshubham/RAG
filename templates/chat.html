@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>RAG Chat</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>RAG — Chat</h1>
+
+        <div id="chatCard" class="card chat-card">
+            <div id="messages" class="messages"></div>
+
+            <div class="controls">
+                <!-- PDF select will be inserted here by script -->
+                <input id="queryInput" type="text" placeholder="Ask something about uploaded PDFs..." />
+                <button id="sendBtn">Send</button>
+            </div>
+
+            <div id="askStatus" class="status"></div>
+        </div>
+
+        <div class="card">
+            <a class="link-btn" href="/">Back to Upload</a>
+        </div>
+    </div>
+
+<script>
+const messagesEl = document.getElementById("messages");
+const inputEl = document.getElementById("queryInput");
+const sendBtn = document.getElementById("sendBtn");
+const statusEl = document.getElementById("askStatus");
+
+// create a select dropdown for PDFs and insert it above controls
+const controlsDiv = document.querySelector(".controls");
+const pdfSelect = document.createElement("select");
+pdfSelect.id = "pdfSelect";
+pdfSelect.style.minWidth = "220px";
+pdfSelect.style.marginRight = "8px";
+pdfSelect.title = "Select PDF to search (required)";
+const defaultOpt = document.createElement("option");
+defaultOpt.value = "";
+defaultOpt.text = "-- Select PDF to search --";
+pdfSelect.appendChild(defaultOpt);
+// insert pdfSelect at the start of controls
+controlsDiv.insertBefore(pdfSelect, controlsDiv.firstChild);
+
+// fetch PDF list and populate dropdown
+async function loadPdfListToSelect() {
+    try {
+        const res = await fetch("/pdf-list");
+        if (!res.ok) throw new Error("Failed to fetch /pdf-list");
+        const data = await res.json();
+        const files = data.files || [];
+        // clear existing options (keep the default)
+        pdfSelect.options.length = 1;
+        files.forEach(f => {
+            const opt = document.createElement("option");
+            opt.value = f;
+            opt.text = f;
+            pdfSelect.appendChild(opt);
+        });
+    } catch (err) {
+        console.error("Failed to load PDF list:", err);
+        // keep dropdown with default only
+    }
+}
+
+function addMessage(text, who="bot", sources=[]) {
+    const p = document.createElement("div");
+    p.className = "message " + (who === "user" ? "user" : "bot");
+    p.innerHTML = `<div class="msg-text">${text}</div>`;
+    if (sources && sources.length) {
+        const srcHtml = sources.map(s => `<span class="source">${s}</span>`).join(" ");
+        p.innerHTML += `<div class="sources">Source(s): ${srcHtml}</div>`;
+    }
+    messagesEl.appendChild(p);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+// simple "typing" animation that reveals text gradually
+function animateText(element, text, speed = 12) {
+    element.innerHTML = "";
+    let i = 0;
+    const timer = setInterval(() => {
+        element.innerHTML = text.slice(0, i);
+        i++;
+        if (i > text.length) clearInterval(timer);
+    }, speed);
+}
+
+async function ask(query, selectedPdf) {
+    if (!query) return;
+    addMessage(query, "user");
+    statusEl.innerHTML = `<span class="spinner"></span> Searching...`;
+
+    try {
+        const payload = { query };
+        if (selectedPdf) payload.pdf = selectedPdf;
+
+        const res = await fetch("/ask", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        statusEl.textContent = "";
+        if (data.error) {
+            addMessage(data.error, "bot");
+            return;
+        }
+        const answer = data.answer || "";
+        const sources = data.sources || [];
+        const pages = data.pages || [];
+
+        // create placeholder bot message
+        const botDiv = document.createElement("div");
+        botDiv.className = "message bot";
+        const msgText = document.createElement("div");
+        msgText.className = "msg-text";
+        botDiv.appendChild(msgText);
+        messagesEl.appendChild(botDiv);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+
+        // animate the answer (simulated streaming)
+        animateText(msgText, answer, 8);
+
+        // after animation, show sources + pages
+        setTimeout(() => {
+            if ((sources && sources.length) || (pages && pages.length)) {
+                const srcEl = document.createElement("div");
+                srcEl.className = "sources";
+
+                // pair sources and pages (best-effort)
+                const pairs = [];
+                const maxLen = Math.max(sources.length, pages.length);
+                for (let i = 0; i < maxLen; i++) {
+                    const s = sources[i] || sources[0] || "Unknown";
+                    const p = pages[i] || pages[0] || "N/A";
+                    pairs.push(`${s} — Page ${p}`);
+                }
+                srcEl.innerHTML = "Source(s): " + pairs.map(p => `<span class='source'>${p}</span>`).join(" ");
+                botDiv.appendChild(srcEl);
+                messagesEl.scrollTop = messagesEl.scrollHeight;
+            }
+        }, Math.min(2000 + answer.length * 5, 8000)); // heuristic
+    } catch (err) {
+        console.error(err);
+        statusEl.textContent = "Error while getting answer";
+        addMessage("Sorry, an error occurred.", "bot");
+    }
+}
+
+sendBtn.addEventListener("click", () => {
+    const q = inputEl.value.trim();
+    const selectedPdf = pdfSelect.value;
+    if (!q) return;
+    if (!selectedPdf) {
+        alert("Please select a PDF to search from the dropdown.");
+        return;
+    }
+    inputEl.value = "";
+    ask(q, selectedPdf);
+});
+inputEl.addEventListener("keypress", (e) => {
+    if (e.key === "Enter") sendBtn.click();
+});
+
+// load PDF list on page load
+window.addEventListener("load", () => {
+    loadPdfListToSelect();
+});
+</script>
+</body>
+</html>
